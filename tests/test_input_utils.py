@@ -1,5 +1,7 @@
 """Tests for the input helpers."""
 
+import pytest
+
 from arcade import input_utils
 
 
