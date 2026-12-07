@@ -42,22 +42,29 @@ def read_key(prompt: str = "") -> str:
     Returns:
         A single character typed by the user.
     """
-    if not sys.stdin.isatty():
-        return input(prompt)
-
-    if os.name == "nt":
-        print(prompt, end="", flush=True)
-        return msvcrt.getwch()
-
-    fd = sys.stdin.fileno()
-    old_settings = termios.tcgetattr(fd)
-
     try:
-        print(prompt, end="", flush=True)
-        tty.setcbreak(fd)
-        return sys.stdin.read(1)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+        if not sys.stdin.isatty():
+            key = input(prompt)
+        elif os.name == "nt":
+            print(prompt, end="", flush=True)
+            key = msvcrt.getwch()
+        else:
+            fd = sys.stdin.fileno()
+            old_settings = termios.tcgetattr(fd)
+            try:
+                print(prompt, end="", flush=True)
+                tty.setcbreak(fd)
+                key = sys.stdin.read(1)
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
+
+        # In cbreak mode Ctrl+D is read as a character instead of raising
+        # EOFError. Treat it like EOF so every input path exits consistently.
+        if key in ("", "\x04"):
+            raise EOFError
+        return key
+    except (KeyboardInterrupt, EOFError) as exc:
+        _handle_interrupt(exc)
 
 
 
