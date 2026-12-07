@@ -209,3 +209,114 @@ def test_read_key_reads_a_key_on_unix(monkeypatch):
     assert restored == [
         (10, input_utils.termios.TCSADRAIN, old_settings)
     ]
+
+@pytest.mark.parametrize(
+    ("interrupt", "expected_code"),
+    [(KeyboardInterrupt, 130), (EOFError, 0)],
+)
+def test_read_key_exits_cleanly_when_piped_input_is_interrupted(
+    monkeypatch, capsys, interrupt, expected_code
+):
+    import builtins
+    import io
+    import pytest
+
+    monkeypatch.setattr(input_utils.sys, "stdin", io.StringIO())
+
+    def interrupted_input(prompt=""):
+        raise interrupt()
+
+    monkeypatch.setattr(builtins, "input", interrupted_input)
+    with pytest.raises(SystemExit) as exc_info:
+        input_utils.read_key("Pick:")
+    assert exc_info.value.code == expected_code
+    assert "Goodbye!" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(input_utils.os.name == "nt", reason="Unix terminal control-D")
+def test_read_key_treats_control_d_as_eof_in_cbreak_mode(monkeypatch, capsys):
+    import pytest
+
+    class FakeStdin:
+        def isatty(self):
+            return True
+
+        def fileno(self):
+            return 10
+
+        def read(self, size):
+            return "\x04"
+
+    monkeypatch.setattr(input_utils.sys, "stdin", FakeStdin())
+    monkeypatch.setattr(input_utils.termios, "tcgetattr", lambda fd: ["old"])
+    monkeypatch.setattr(input_utils.tty, "setcbreak", lambda fd: None)
+    monkeypatch.setattr(input_utils.termios, "tcsetattr", lambda *args: None)
+
+    with pytest.raises(SystemExit) as exc_info:
+        input_utils.read_key("Pick:")
+    assert exc_info.value.code == 0
+    assert "Goodbye!" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(input_utils.os.name != "nt", reason="Windows console key input")
+def test_read_key_treats_control_d_as_eof_on_windows(monkeypatch, capsys):
+    import pytest
+
+    monkeypatch.setattr(input_utils.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(input_utils.msvcrt, "getwch", lambda: "\x04")
+    with pytest.raises(SystemExit) as exc_info:
+        input_utils.read_key("Pick:")
+    assert exc_info.value.code == 0
+    assert "Goodbye!" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("interrupt", "expected_code"),
+    [(KeyboardInterrupt, 130), (EOFError, 0)],
+)
+def test_clear_scores_prompt_uses_clean_interrupt_handling(
+    monkeypatch, capsys, interrupt, expected_code
+):
+    import builtins
+    import runpy
+    import sys
+    import pytest
+
+    def interrupted_input(prompt=""):
+        raise interrupt()
+
+    monkeypatch.setattr(builtins, "input", interrupted_input)
+    monkeypatch.setattr(sys, "argv", ["arcade", "--clear-scores"])
+    with pytest.raises(SystemExit) as exc_info:
+        runpy.run_module("arcade.__main__", run_name="__main__")
+    assert exc_info.value.code == expected_code
+    assert "Goodbye!" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("interrupt", "expected_code"),
+    [(KeyboardInterrupt, 130), (EOFError, 0)],
+)
+def test_play_option_uses_clean_interrupt_handling(
+    monkeypatch, capsys, interrupt, expected_code
+):
+    import runpy
+    import sys
+    import pytest
+    from arcade import main as arcade_main
+
+    selected_game = arcade_main.GAMES[0]
+
+    def interrupted_game(_game):
+        raise interrupt()
+
+    monkeypatch.setattr(arcade_main, "run_game", interrupted_game)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["arcade", "--play", selected_game.NAME.lower().replace(" ", "")],
+    )
+    with pytest.raises(SystemExit) as exc_info:
+        runpy.run_module("arcade.__main__", run_name="__main__")
+    assert exc_info.value.code == expected_code
+    assert "Goodbye!" in capsys.readouterr().err
