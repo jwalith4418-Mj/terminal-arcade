@@ -1,6 +1,6 @@
 import sys
 
-from arcade import __version__, scoreboard
+from arcade import __version__, input_utils, scoreboard
 
 
 def print_help() -> None:
@@ -77,11 +77,8 @@ if __name__ == "__main__":
         if auto_yes:
             confirmed = True
         else:
-            try:
-                ans = input("Are you sure you want to clear all high scores? (y/N): ")
-                confirmed = ans.strip().lower() in ("y", "yes")
-            except (KeyboardInterrupt, EOFError):
-                confirmed = False
+            ans = input_utils.ask("Are you sure you want to clear all high scores? (y/N): ")
+            confirmed = ans.strip().lower() in ("y", "yes")
 
         if confirmed:
             removed = scoreboard.clear_scores()
@@ -158,17 +155,13 @@ if __name__ == "__main__":
             sys.exit(1)
         try:
             run_game(selected_game)
-        except (KeyboardInterrupt, EOFError):
-            print("\nGoodbye!", file=sys.stderr)
+        except (KeyboardInterrupt, EOFError) as exc:
+            input_utils._handle_interrupt(exc)
         sys.exit(0)
 
     from arcade.main import main
 
     try:
         main()
-    except KeyboardInterrupt:
-        print("\nGoodbye!", file=sys.stderr)
-        sys.exit(130)
-    except EOFError:
-        print("\nGoodbye!", file=sys.stderr)
-        sys.exit(0)
+    except (KeyboardInterrupt, EOFError) as exc:
+        input_utils._handle_interrupt(exc)
